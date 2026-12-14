@@ -523,9 +523,9 @@ async function pageServers() {
       <div class="stat"><div class="l">Serving traffic</div><div class="v">${serving.length}</div></div>
       <div class="stat"><div class="l">Cluster requests/sec</div><div class="v">${totalRps.toFixed(1)}</div></div>
       <div class="stat"><div class="l">Offline</div><div class="v" style="color:${nodes.length - on.length ? "var(--bad)" : "inherit"}">${nodes.length - on.length}</div></div></div>
-    <div class="card tight"><div class="scroll"><table><thead><tr><th>Server</th><th>Status</th><th>IP</th><th>Req/s</th><th class="hide-m">CPU load</th><th class="hide-m">Dropped conns</th><th class="hide-m">Uptime</th><th class="hide-m">Last seen</th><th></th></tr></thead><tbody>
+    <div class="card tight"><div class="scroll"><table><thead><tr><th>Server</th><th>Status</th><th>IP</th><th>Req/s</th><th class="hide-m">CPU load</th><th class="hide-m">FW drops</th><th class="hide-m">Uptime</th><th class="hide-m">Last seen</th><th></th></tr></thead><tbody>
       ${nodes.map(n => `<tr><td><b>${esc(n.name)}</b><div class="small muted">v${esc(n.version)}</div></td><td>${st(n)}</td><td class="mono">${esc(n.ip)}</td><td>${n.online ? n.rps.toFixed(1) : "–"}</td>
-        <td class="hide-m">${n.online ? load(n) : "–"}</td><td class="hide-m">${fmt(n.conns_dropped)}</td><td class="hide-m">${n.online ? up(n.uptime_secs) : "–"}</td><td class="hide-m small">${n.local ? "now" : ago(n.last_seen)}</td>
+        <td class="hide-m">${n.online ? load(n) : "–"}</td><td class="hide-m">${n.fw_active ? fmt(n.fw_dropped) : `<span class="muted small" title="Firewall drop list not active">off</span>`}</td><td class="hide-m">${n.online ? up(n.uptime_secs) : "–"}</td><td class="hide-m small">${n.local ? "now" : ago(n.last_seen)}</td>
         <td style="white-space:nowrap"><button class="btn sm" data-drain="${esc(n.name)}" data-v="${n.drain ? "0" : "1"}">${n.drain ? "Resume" : "Drain"}</button>
         ${!n.local && !n.online ? ` <button class="btn sm d" data-rm="${esc(n.name)}">Remove</button>` : ""}</td></tr>`).join("")}
     </tbody></table></div></div>
@@ -558,6 +558,12 @@ async function pageSystem() {
       <div class="stat"><div class="l">Version</div><div class="v">${esc(SYS.version)}</div></div>
       <div class="stat"><div class="l">Connections dropped (per-IP cap)</div><div class="v">${fmt(SYS.conns_dropped)}</div></div>
       <div class="stat"><div class="l">Active bans</div><div class="v">${fmt(SYS.active_bans)}</div></div></div>
+    <div class="card"><h2>Firewall drop list</h2>${SYS.fw_active
+      ? `<p class="muted" style="margin-top:0">Auto-banned IPs are dropped by the server firewall on ports 80/443. They get no reply at all, so floods from them cost almost nothing. SSH and this panel stay reachable.</p>
+         <div class="grid g3"><div class="stat"><div class="l">IPs in firewall</div><div class="v">${fmt(SYS.fw_banned_ips)}</div></div>
+         <div class="stat"><div class="l">Packets dropped</div><div class="v">${fmt(SYS.fw_dropped_packets)}</div></div>
+         <div class="stat"><div class="l">Traffic dropped</div><div class="v">${bytes(SYS.fw_dropped_bytes)}</div></div></div>`
+      : `<p><span class="badge b-warn">Not active</span></p><p class="muted small">Banned IPs are still blocked by Shieldwall itself. To drop them in the firewall instead, re-run the installer on this server.</p>`}</div>
     <div class="card"><h2>Edge configuration</h2><table>
       <tr><td class="muted">Mode</td><td>${SYS.role === "controller" ? `Controller · ${SYS.nodes_online}/${SYS.nodes} servers online · <a href="#/servers">manage</a>` : "Standalone (single server)"}</td></tr>
       ${SYS.cluster_fingerprint ? `<tr><td class="muted">Cluster fingerprint</td><td class="mono" style="word-break:break-all">${esc(SYS.cluster_fingerprint)}</td></tr>` : ""}

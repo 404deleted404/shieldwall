@@ -481,7 +481,7 @@ func (s *Shield) rateOK(w *recorder, r *http.Request, t *config.Tenant, ip strin
 			return true
 		}
 		if viol == t.BanAfterViolations {
-			s.Bans.Add(t.ID, ip, "rate limit exceeded repeatedly", time.Duration(t.BanMinutes)*time.Minute)
+			s.Bans.AddAuto(t.ID, ip, "rate limit exceeded repeatedly", time.Duration(t.BanMinutes)*time.Minute)
 			ev(stats.BlockedRate, fmt.Sprintf("auto-banned for %d min", t.BanMinutes))
 		} else if viol == 1 {
 			ev(stats.BlockedRate, "rate limit exceeded")

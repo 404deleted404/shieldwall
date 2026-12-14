@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"shieldwall/internal/config"
+	"shieldwall/internal/kernelban"
 	"shieldwall/internal/limiter"
 	"shieldwall/internal/proxy"
 	"shieldwall/internal/stats"
@@ -57,6 +58,8 @@ type SyncRequest struct {
 	Load1         float64                   `json:"load1"`
 	CPUs          int                       `json:"cpus"`
 	ConnsDropped  int64                     `json:"conns_dropped"`
+	FWDropped     int64                     `json:"fw_dropped"`
+	FWActive      bool                      `json:"fw_active"`
 	ConfigVersion int64                     `json:"config_version"`
 	Stats         map[string]stats.Snapshot `json:"stats"`
 	Events        []stats.Event             `json:"events"`
@@ -85,6 +88,8 @@ type NodeInfo struct {
 	CPUs         int       `json:"cpus"`
 	ConnsDropped int64     `json:"conns_dropped"`
 	UptimeSecs   int64     `json:"uptime_secs"`
+	FWDropped    int64     `json:"fw_dropped"`
+	FWActive     bool      `json:"fw_active"`
 	InSync       bool      `json:"in_sync"`
 	Local        bool      `json:"local,omitempty"`
 }
@@ -92,6 +97,7 @@ type NodeInfo struct {
 // ---------------- controller ----------------
 
 type Controller struct {
+	FW          *kernelban.Syncer
 	Shield      *proxy.Shield
 	Conns       *limiter.ConnLimiter
 	Fingerprint string
@@ -191,6 +197,7 @@ func (c *Controller) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	n.IP, n.Version, n.LastSeen = ip, req.Version, time.Now()
 	n.Load1, n.CPUs, n.ConnsDropped, n.UptimeSecs = req.Load1, req.CPUs, req.ConnsDropped, req.UptimeSecs
+	n.FWDropped, n.FWActive = req.FWDropped, req.FWActive
 	n.InSync = req.ConfigVersion == cfgVer
 	drain := n.Drain
 	c.mu.Unlock()
@@ -220,6 +227,9 @@ func (c *Controller) Nodes() []NodeInfo {
 		LastSeen: time.Now(), Online: true, Drain: sh.Draining.Load(), RPS: sh.Stats.LocalRPS(),
 		Load1: load1(), CPUs: cpus(), ConnsDropped: dropped, UptimeSecs: int64(time.Since(c.started).Seconds()),
 		InSync: true, Local: true}
+	if c.FW != nil {
+		self.FWDropped, self.FWActive = c.FW.Packets.Load(), c.FW.Active()
+	}
 	out := []NodeInfo{self}
 	c.mu.Lock()
 	for _, n := range c.nodes {
@@ -288,6 +298,7 @@ func (c *Controller) save() {
 // ---------------- node ----------------
 
 type Node struct {
+	FW      *kernelban.Syncer
 	Shield  *proxy.Shield
 	Conns   *limiter.ConnLimiter
 	client  *http.Client
@@ -301,7 +312,7 @@ type Node struct {
 	synced  bool
 }
 
-func StartNode(sh *proxy.Shield, conns *limiter.ConnLimiter) *Node {
+func StartNode(sh *proxy.Shield, conns *limiter.ConnLimiter, fw *kernelban.Syncer) *Node {
 	want := strings.ToLower(strings.ReplaceAll(sh.Cfg.ControllerFingerprint, ":", ""))
 	tlsCfg := &tls.Config{
 		MinVersion:         tls.VersionTLS13,
@@ -317,7 +328,7 @@ func StartNode(sh *proxy.Shield, conns *limiter.ConnLimiter) *Node {
 			return nil
 		},
 	}
-	n := &Node{Shield: sh, Conns: conns, started: time.Now(), cfgVer: -1,
+	n := &Node{FW: fw, Shield: sh, Conns: conns, started: time.Now(), cfgVer: -1,
 		client: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsCfg, Proxy: nil}}}
 	sh.Bans.OnAdd = func(b limiter.Ban) {
 		n.mu.Lock()
@@ -348,6 +359,9 @@ func (n *Node) sync() {
 		Events: sh.Stats.EventsAfter(lastSeq, 1000)}
 	if n.Conns != nil {
 		req.ConnsDropped = n.Conns.Dropped.Load()
+	}
+	if n.FW != nil {
+		req.FWDropped, req.FWActive = n.FW.Packets.Load(), n.FW.Active()
 	}
 	for _, id := range sh.Stats.TenantIDs() {
 		req.Stats[id] = sh.Stats.For(id).Export()

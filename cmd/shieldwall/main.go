@@ -21,6 +21,7 @@ import (
 	"shieldwall/internal/admin"
 	"shieldwall/internal/cluster"
 	"shieldwall/internal/config"
+	"shieldwall/internal/kernelban"
 	"shieldwall/internal/limiter"
 	"shieldwall/internal/proxy"
 )
@@ -137,18 +138,21 @@ func main() {
 	}
 
 	log.Printf("%d site(s) loaded", len(store.List()))
+	fw := kernelban.Start(shield.Bans, shield.IsTrusted)
 	if cfg.Role == "node" {
 		// Nodes have no panel: everything is managed from the controller.
-		cluster.StartNode(shield, mainConns)
+		cluster.StartNode(shield, mainConns, fw)
 		log.Printf("cluster node %q syncing with %s", cfg.NodeName, cfg.ControllerURL)
 	} else {
 		panel := admin.New(shield, users, mainConns)
+		panel.FW = fw
 		if cfg.Role == "controller" {
 			ctrl, err := cluster.NewController(shield, mainConns)
 			if err != nil {
 				log.Fatalf("cluster: %v", err)
 			}
 			panel.Ctrl = ctrl
+			ctrl.FW = fw
 		}
 		asrv := &http.Server{Addr: cfg.AdminAddr, Handler: panel.Handler(), ReadHeaderTimeout: 10 * time.Second,
 			ErrorLog: log.New(io.Discard, "", 0)}

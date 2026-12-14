@@ -108,6 +108,8 @@ type Ban struct {
 	Reason  string    `json:"reason"`
 	Until   time.Time `json:"until"`
 	Created time.Time `json:"created"`
+	// Auto bans (flood/rate abuse) are also dropped by the server firewall.
+	Auto bool `json:"auto,omitempty"`
 }
 
 type Bans struct {
@@ -136,7 +138,15 @@ func NewBans() *Bans {
 }
 
 func (b *Bans) Add(tenant, ip, reason string, d time.Duration) {
-	ban := Ban{IP: ip, Tenant: tenant, Reason: reason, Until: time.Now().Add(d), Created: time.Now()}
+	b.add(Ban{IP: ip, Tenant: tenant, Reason: reason, Until: time.Now().Add(d), Created: time.Now()})
+}
+
+// AddAuto records an automatic ban (eligible for firewall-level dropping).
+func (b *Bans) AddAuto(tenant, ip, reason string, d time.Duration) {
+	b.add(Ban{IP: ip, Tenant: tenant, Reason: reason, Until: time.Now().Add(d), Created: time.Now(), Auto: true})
+}
+
+func (b *Bans) add(ban Ban) {
 	b.Put(ban)
 	if b.OnAdd != nil {
 		b.OnAdd(ban)
@@ -294,4 +304,11 @@ func (b *Bans) Persist(path string) {
 			}
 		}
 	}()
+}
+
+// Version changes whenever the ban list changes.
+func (b *Bans) Version() int64 {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.version
 }

@@ -8,6 +8,9 @@
 #   curl -fsSL .../install.sh | sudo bash -s -- --node --controller-ip 1.2.3.4 \
 #        --fingerprint abc... --token xyz... --name nyc-1
 #
+# Cloudflare in front? Add --behind-cloudflare (trusts Cloudflare's visitor-IP
+# headers and lets only Cloudflare reach ports 80/443).
+#
 # Private repo? Add  GITHUB_TOKEN=ghp_...  before "bash" (sudo GITHUB_TOKEN=... bash -s -- ...).
 # Safe to re-run: it updates the code and keeps your existing config and data.
 set -euo pipefail
@@ -15,7 +18,7 @@ set -euo pipefail
 REPO="${SHIELDWALL_REPO:-404deleted404/shieldwall}"
 BRANCH="${SHIELDWALL_BRANCH:-main}"
 GO_VERSION="1.24.7"
-ROLE=""; CTRL_IP=""; FP=""; TOKEN=""; NAME="$(hostname -s)"; SSH_FROM=""; NO_FIREWALL=""
+ROLE=""; CTRL_IP=""; FP=""; TOKEN=""; NAME="$(hostname -s)"; SSH_FROM=""; NO_FIREWALL=""; CLOUDFLARE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -27,6 +30,7 @@ while [[ $# -gt 0 ]]; do
     --name) NAME="$2"; shift ;;
     --ssh-from) SSH_FROM="$2"; shift ;;
     --no-firewall) NO_FIREWALL=1 ;;
+    --behind-cloudflare) CLOUDFLARE=1 ;;
     --repo) REPO="$2"; shift ;;
     *) echo "unknown option: $1"; exit 1 ;;
   esac
@@ -139,6 +143,18 @@ EOF
   chown root:shieldwall "$CFG"; chmod 640 "$CFG"
 fi
 
+if [[ -n "$CLOUDFLARE" ]]; then
+  say "Configuring for Cloudflare in front (real visitor IPs + country from Cloudflare headers)"
+  python3 - "$CFG" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p))
+c["trusted_proxies"] = ["cloudflare"]
+c["client_ip_header"] = "CF-Connecting-IP"
+c["country_header"] = "CF-IPCountry"
+json.dump(c, open(p, "w"), indent=2)
+PY
+fi
+
 say "Checking ports"
 systemctl stop shieldwall 2>/dev/null || true
 BUSY=""
@@ -168,7 +184,7 @@ if [[ -z "$NO_FIREWALL" ]]; then
     ufw --force disable >/dev/null
     systemctl disable -q --now ufw 2>/dev/null || true
   fi
-  FW=(--direct --yes)
+  if [[ -n "$CLOUDFLARE" ]]; then FW=(--behind-cloudflare --yes); else FW=(--direct --yes); fi
   [[ -n "$SSH_FROM" ]] && FW+=(--ssh-from "$SSH_FROM")
   [[ "$ROLE" == controller ]] && FW+=(--controller 7946 --panel-port 9443)
   bash /opt/shieldwall/deploy/l4-harden.sh "${FW[@]}"

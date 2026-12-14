@@ -116,8 +116,16 @@ table inet shieldwall {
   set cloudflare4 { type ipv4_addr; flags interval; elements = { $CF4 } }
   set cloudflare6 { type ipv6_addr; flags interval; elements = { $CF6 } }
 
+  # Filled by Shieldwall with auto-banned IPs (dropped on web ports only).
+  set sw_ban4 { type ipv4_addr; flags timeout; size 500000; }
+  set sw_ban6 { type ipv6_addr; flags timeout; size 500000; }
+  counter sw_dropped {}
+
   chain prerouting {
     type filter hook prerouting priority raw; policy accept;
+    # Banned IPs: drop before connection tracking, costs almost nothing.
+    ip saddr @sw_ban4 tcp dport { 80, 443 } counter name sw_dropped drop
+    ip6 saddr @sw_ban6 tcp dport { 80, 443 } counter name sw_dropped drop
     # Bogus TCP flag combinations used by scanners and some floods
     tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 drop
     tcp flags & (fin|syn) == (fin|syn) drop

@@ -15,6 +15,7 @@ import (
 
 	"shieldwall/internal/cluster"
 	"shieldwall/internal/config"
+	"shieldwall/internal/kernelban"
 	"shieldwall/internal/limiter"
 	"shieldwall/internal/proxy"
 	"shieldwall/internal/stats"
@@ -27,6 +28,7 @@ var uiFS embed.FS
 const sessionCookie = "sw_panel"
 
 type Server struct {
+	FW      *kernelban.Syncer
 	Ctrl    *cluster.Controller // nil when standalone
 	Shield  *proxy.Shield
 	Users   *Users
@@ -381,6 +383,10 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request, u *User) {
 		"alerts_configured":   cfg.AlertWebhook != "",
 		"active_bans":         len(s.Shield.Bans.List(nil)),
 		"public_ip":           cfg.PublicIP,
+		"fw_active":           s.FW != nil && s.FW.Active(),
+		"fw_dropped_packets":  fwPackets(s.FW),
+		"fw_dropped_bytes":    fwBytes(s.FW),
+		"fw_banned_ips":       fwCount(s.FW),
 		"install_repo":        cfg.InstallRepo,
 		"cluster_token":       map[bool]string{true: cfg.ClusterToken}[u.IsAdmin()], // admins only
 	})
@@ -537,4 +543,25 @@ func jsonErr(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func fwPackets(f *kernelban.Syncer) int64 {
+	if f == nil {
+		return 0
+	}
+	return f.Packets.Load()
+}
+
+func fwBytes(f *kernelban.Syncer) int64 {
+	if f == nil {
+		return 0
+	}
+	return f.Bytes.Load()
+}
+
+func fwCount(f *kernelban.Syncer) int {
+	if f == nil {
+		return 0
+	}
+	return f.Count()
 }
