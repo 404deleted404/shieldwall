@@ -1,0 +1,21 @@
+[Unit]
+Description=Shieldwall DDoS/WAF edge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/shieldwall -config /etc/shieldwall/shieldwall.json
+Restart=always
+RestartSec=2
+User=shieldwall
+Group=shieldwall
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LimitNOFILE=1048576
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/shieldwall /var/log
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+github.com/golang/crypto v0.36.0 h1:u2chzGGGRwz7pIf+8o7beh6Jotdeosxd+Yu0JA+IsQ4=
+github.com/golang/crypto v0.36.0/go.mod h1:Y4J0ReaxCR1IMaabaSMugxJES1EpwhBHhv2bDHklZvc=
+github.com/golang/net v0.38.0 h1:YcnE1v7PxHzzR0mSbB9SeNVLBrGAbdmGb+nb4qPpB/A=
+github.com/golang/net v0.38.0/go.mod h1:ivrbrMbzFq5J41QOQh0siUuly180yBYtLp+CKbEaFx8=
+github.com/golang/text v0.23.0 h1:CsscJJQbPIC440B+9nPHgBE7ZmV0Irkd2WjIzar25Uw=
+github.com/golang/text v0.23.0/go.mod h1:/BLNzu4aZCJ1+kcD0DNRotWKage4q2rGVAg4o22unh4=

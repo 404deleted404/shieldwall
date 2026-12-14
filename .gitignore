@@ -1,0 +1,4 @@
+bin/
+*.log
+deploy/shieldwall.json
+certs/

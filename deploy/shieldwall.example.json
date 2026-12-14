@@ -1,0 +1,33 @@
+{
+  "http_addr": ":80",
+  "https_addr": ":443",
+
+  "tls_mode": "files",
+  "tls_cert_file": "/etc/shieldwall/origin-cert.pem",
+  "tls_key_file": "/etc/shieldwall/origin-key.pem",
+  "acme_email": "you@yourbrand.com",
+  "acme_cache_dir": "/var/lib/shieldwall/acme",
+
+  "admin_addr": "127.0.0.1:9090",
+  "admin_token": "CHANGE-ME-run: openssl rand -hex 24",
+
+  "tenants_file": "/var/lib/shieldwall/tenants.json",
+  "users_file": "/var/lib/shieldwall/users.json",
+
+  "edge_hostname": "edge.yourbrand.com",
+  "edge_ips": ["203.0.113.50"],
+
+  "trusted_proxies": ["cloudflare"],
+  "client_ip_header": "CF-Connecting-IP",
+  "country_header": "CF-IPCountry",
+
+  "challenge_secret": "CHANGE-ME-run: openssl rand -hex 32",
+
+  "max_conns_per_ip": 100,
+  "max_header_bytes": 32768,
+  "read_header_timeout_secs": 10,
+  "idle_timeout_secs": 60,
+
+  "alert_webhook": "",
+  "log_file": "/var/log/shieldwall.log"
+}

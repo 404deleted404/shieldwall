@@ -1,0 +1,25 @@
+{
+  "role": "controller",
+  "node_name": "dallas-1",
+  "cluster_token": "CHANGE-ME-run: openssl rand -hex 24 (same on every server)",
+  "cluster_addr": ":7946",
+  "data_dir": "/var/lib/shieldwall",
+
+  "http_addr": ":80",
+  "https_addr": ":443",
+  "tls_mode": "files",
+  "tls_cert_file": "/etc/shieldwall/origin-cert.pem",
+  "tls_key_file": "/etc/shieldwall/origin-key.pem",
+
+  "admin_addr": "127.0.0.1:9090",
+  "admin_token": "CHANGE-ME-run: openssl rand -hex 24",
+  "tenants_file": "/var/lib/shieldwall/tenants.json",
+  "users_file": "/var/lib/shieldwall/users.json",
+
+  "edge_hostname": "edge.yourbrand.com",
+  "public_ip": "THIS-SERVER-PUBLIC-IP",
+  "trusted_proxies": [],
+  "max_conns_per_ip": 100,
+  "alert_webhook": "",
+  "log_file": "/var/log/shieldwall.log"
+}

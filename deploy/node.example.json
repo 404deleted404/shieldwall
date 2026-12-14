@@ -1,0 +1,20 @@
+{
+  "role": "node",
+  "node_name": "nyc-1",
+  "cluster_token": "SAME-TOKEN-AS-CONTROLLER",
+  "controller_url": "https://CONTROLLER-IP:7946",
+  "controller_fingerprint": "COPY-FROM-PANEL-SERVERS-PAGE",
+  "public_ip": "THIS-SERVER-PUBLIC-IP",
+  "sync_interval_secs": 3,
+
+  "http_addr": ":80",
+  "https_addr": ":443",
+  "tls_mode": "files",
+  "tls_cert_file": "/etc/shieldwall/origin-cert.pem",
+  "tls_key_file": "/etc/shieldwall/origin-key.pem",
+
+  "tenants_file": "/var/lib/shieldwall/tenants.json",
+  "trusted_proxies": [],
+  "max_conns_per_ip": 100,
+  "log_file": "/var/log/shieldwall.log"
+}
