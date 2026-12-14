@@ -178,13 +178,13 @@ func (s *Shield) attackWatcher() {
 			if float64(n) > t.AttackRPSThreshold {
 				s.attack[t.ID] = now.Add(10 * time.Minute)
 				if !was {
-					s.Alert(fmt.Sprintf("🚨 Attack detected on %s (%s): %d req/s. Browser challenge turned on automatically.", t.Name, t.ID, n))
+					s.Alert(fmt.Sprintf("🚨 Attack detected on %s (%s)\n%d requests/sec (limit %.0f)\nBrowser challenge turned ON automatically.", siteName(t), strings.Join(t.Domains, ", "), n, t.AttackRPSThreshold))
 					s.Stats.AddEvent(stats.Event{Time: now, Tenant: t.ID, Action: "attack_started",
 						Detail: fmt.Sprintf("%d req/s > threshold %.0f", n, t.AttackRPSThreshold)})
 				}
 			} else if !until.IsZero() && now.After(until) {
 				delete(s.attack, t.ID)
-				s.Alert(fmt.Sprintf("✅ Attack on %s (%s) has ended. Challenge turned off.", t.Name, t.ID))
+				s.Alert(fmt.Sprintf("✅ Attack on %s has ended. Challenge turned off.", siteName(t)))
 				s.Stats.AddEvent(stats.Event{Time: now, Tenant: t.ID, Action: "attack_ended"})
 			}
 			s.amu.Unlock()
@@ -244,17 +244,44 @@ func (s *Shield) ImportAttacks(st AttackState) {
 // Alert posts to the configured webhook (Slack `text`, Discord `content`).
 func (s *Shield) Alert(msg string) {
 	log.Print("[alert] ", msg)
-	if s.Cfg.AlertWebhook == "" {
-		return
-	}
-	go func() {
-		b, _ := json.Marshal(map[string]string{"text": msg, "content": msg})
-		c := &http.Client{Timeout: 10 * time.Second}
-		resp, err := c.Post(s.Cfg.AlertWebhook, "application/json", bytes.NewReader(b))
+	go s.SendAlert(msg)
+}
+
+// AlertsConfigured reports whether any alert channel is set up.
+func (s *Shield) AlertsConfigured() bool {
+	return s.Cfg.AlertWebhook != "" || (s.Cfg.TelegramBotToken != "" && s.Cfg.TelegramChatID != "")
+}
+
+// SendAlert delivers a message to every configured channel and returns the
+// first error (used by the panel's "Send test alert" button).
+func (s *Shield) SendAlert(msg string) error {
+	c := &http.Client{Timeout: 10 * time.Second}
+	var firstErr error
+	post := func(url string, body any) {
+		b, _ := json.Marshal(body)
+		resp, err := c.Post(url, "application/json", bytes.NewReader(b))
 		if err == nil {
+			if resp.StatusCode >= 300 && firstErr == nil {
+				data, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+				firstErr = fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(data)))
+			}
 			resp.Body.Close()
+		} else if firstErr == nil {
+			firstErr = err
 		}
-	}()
+	}
+	if s.Cfg.TelegramBotToken != "" && s.Cfg.TelegramChatID != "" {
+		post("https://api.telegram.org/bot"+s.Cfg.TelegramBotToken+"/sendMessage", map[string]any{
+			"chat_id": s.Cfg.TelegramChatID, "text": "🛡 Shieldwall\n" + msg, "disable_web_page_preview": true,
+		})
+	}
+	if s.Cfg.AlertWebhook != "" {
+		post(s.Cfg.AlertWebhook, map[string]string{"text": msg, "content": msg})
+	}
+	if firstErr != nil {
+		log.Printf("[alert] delivery failed: %v", firstErr)
+	}
+	return firstErr
 }
 
 func (s *Shield) proxyFor(t *config.Tenant) *httputil.ReverseProxy {
@@ -571,4 +598,11 @@ func blockPage(w http.ResponseWriter, r *http.Request, code int, title, msg stri
 
 func contextWithIP(r *http.Request, ip string) context.Context {
 	return context.WithValue(r.Context(), ctxIP{}, ip)
+}
+
+func siteName(t *config.Tenant) string {
+	if t.Name != "" {
+		return t.Name
+	}
+	return t.ID
 }

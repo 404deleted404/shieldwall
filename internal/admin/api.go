@@ -65,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/bans", s.auth(s.addBan))
 	mux.HandleFunc("DELETE /api/bans", s.auth(s.removeBan))
 	mux.HandleFunc("GET /api/waf/rules", s.auth(s.wafRules))
+	mux.HandleFunc("POST /api/alerts/test", s.auth(s.adminOnly(s.testAlert)))
 	mux.HandleFunc("GET /api/nodes", s.auth(s.adminOnly(s.listNodes)))
 	mux.HandleFunc("POST /api/nodes/drain", s.auth(s.adminOnly(s.drainNode)))
 	mux.HandleFunc("DELETE /api/nodes", s.auth(s.adminOnly(s.removeNode)))
@@ -380,7 +381,8 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request, u *User) {
 		"conns_dropped":       dropped,
 		"max_conns_per_ip":    cfg.MaxConnsPerIP,
 		"trusted_proxies":     cfg.TrustedProxies,
-		"alerts_configured":   cfg.AlertWebhook != "",
+		"alerts_configured":   s.Shield.AlertsConfigured(),
+		"telegram_configured": cfg.TelegramBotToken != "" && cfg.TelegramChatID != "",
 		"active_bans":         len(s.Shield.Bans.List(nil)),
 		"public_ip":           cfg.PublicIP,
 		"fw_active":           s.FW != nil && s.FW.Active(),
@@ -461,6 +463,18 @@ func (s *Server) wafRules(w http.ResponseWriter, r *http.Request, u *User) {
 		out = append(out, rule{x.ID, x.Category, x.Desc, x.Score})
 	}
 	writeJSON(w, out)
+}
+
+func (s *Server) testAlert(w http.ResponseWriter, r *http.Request, u *User) {
+	if !s.Shield.AlertsConfigured() {
+		jsonErr(w, http.StatusBadRequest, "no alert channel set up yet")
+		return
+	}
+	if err := s.Shield.SendAlert("✅ Test alert from your Shieldwall panel. Alerts are working."); err != nil {
+		jsonErr(w, http.StatusBadGateway, "sending failed: "+err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 // ---------- cluster nodes ----------

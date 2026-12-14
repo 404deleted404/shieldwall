@@ -136,6 +136,7 @@ func NewController(sh *proxy.Shield, conns *limiter.ConnLimiter) (*Controller, e
 		ErrorLog:          log.New(io.Discard, "", 0),
 	}
 	go func() { log.Fatal(srv.ListenAndServeTLS("", "")) }()
+	go c.watchNodes()
 	log.Printf("cluster controller listening on %s", cfg.ClusterAddr)
 	log.Printf("cluster fingerprint (put in each node's controller_fingerprint): %s", fp)
 	return c, nil
@@ -193,6 +194,7 @@ func (c *Controller) handle(w http.ResponseWriter, r *http.Request) {
 		n = &NodeInfo{Name: req.Node}
 		c.nodes[req.Node] = n
 		log.Printf("cluster: new node %q joined from %s", req.Node, ip)
+		go sh.Alert(fmt.Sprintf("➕ New server %s (%s) joined your network.", req.Node, ip))
 		defer c.save()
 	}
 	n.IP, n.Version, n.LastSeen = ip, req.Version, time.Now()
@@ -214,6 +216,29 @@ func (c *Controller) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+// watchNodes alerts when a server stops reporting or comes back.
+func (c *Controller) watchNodes() {
+	down := map[string]bool{}
+	for range time.Tick(10 * time.Second) {
+		limit := time.Duration(3*c.Shield.Cfg.SyncSecs+10) * time.Second
+		c.mu.Lock()
+		var msgs []string
+		for name, n := range c.nodes {
+			off := time.Since(n.LastSeen) > limit
+			if off && !down[name] {
+				msgs = append(msgs, fmt.Sprintf("🔴 Server %s (%s) is OFFLINE. It stopped reporting %s ago.", name, n.IP, time.Since(n.LastSeen).Round(time.Second)))
+			} else if !off && down[name] {
+				msgs = append(msgs, fmt.Sprintf("🟢 Server %s (%s) is back online.", name, n.IP))
+			}
+			down[name] = off
+		}
+		c.mu.Unlock()
+		for _, m := range msgs {
+			c.Shield.Alert(m)
+		}
+	}
 }
 
 // Nodes lists every server, the controller first.

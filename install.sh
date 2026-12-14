@@ -11,6 +11,9 @@
 # Cloudflare in front? Add --behind-cloudflare (trusts Cloudflare's visitor-IP
 # headers and lets only Cloudflare reach ports 80/443).
 #
+# Telegram attack alerts? Add --telegram-token 123:ABC (send your bot a message
+# first; the chat is found automatically).
+#
 # Private repo? Add  GITHUB_TOKEN=ghp_...  before "bash" (sudo GITHUB_TOKEN=... bash -s -- ...).
 # Safe to re-run: it updates the code and keeps your existing config and data.
 set -euo pipefail
@@ -18,7 +21,7 @@ set -euo pipefail
 REPO="${SHIELDWALL_REPO:-404deleted404/shieldwall}"
 BRANCH="${SHIELDWALL_BRANCH:-main}"
 GO_VERSION="1.24.7"
-ROLE=""; CTRL_IP=""; FP=""; TOKEN=""; NAME="$(hostname -s)"; SSH_FROM=""; NO_FIREWALL=""; CLOUDFLARE=""
+ROLE=""; CTRL_IP=""; FP=""; TOKEN=""; NAME="$(hostname -s)"; SSH_FROM=""; NO_FIREWALL=""; CLOUDFLARE=""; TG_TOKEN=""; TG_CHAT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +34,8 @@ while [[ $# -gt 0 ]]; do
     --ssh-from) SSH_FROM="$2"; shift ;;
     --no-firewall) NO_FIREWALL=1 ;;
     --behind-cloudflare) CLOUDFLARE=1 ;;
+    --telegram-token) TG_TOKEN="$2"; shift ;;
+    --telegram-chat) TG_CHAT="$2"; shift ;;
     --repo) REPO="$2"; shift ;;
     *) echo "unknown option: $1"; exit 1 ;;
   esac
@@ -152,6 +157,36 @@ c["trusted_proxies"] = ["cloudflare", "127.0.0.1", "::1"]  # loopback = Cloudfla
 c["client_ip_header"] = "CF-Connecting-IP"
 c["country_header"] = "CF-IPCountry"
 json.dump(c, open(p, "w"), indent=2)
+PY
+fi
+
+if [[ -n "$TG_TOKEN" ]]; then
+  say "Setting up Telegram alerts"
+  python3 - "$CFG" "$TG_TOKEN" "$TG_CHAT" <<'PY' || die "Telegram setup failed (message above)"
+import json, sys, urllib.request
+p, token, chat = sys.argv[1], sys.argv[2], sys.argv[3]
+api = "https://api.telegram.org/bot" + token
+def get(method, data=None):
+    req = urllib.request.Request(api + "/" + method, data=None if data is None else json.dumps(data).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)
+try:
+    me = get("getMe")["result"]
+except Exception as e:
+    sys.exit("That bot token doesn't work: %s" % e)
+if not chat:
+    ups = get("getUpdates").get("result", [])
+    chats = [u.get("message", u.get("channel_post", {})).get("chat", {}) for u in ups]
+    chats = [c for c in chats if c.get("id")]
+    if not chats:
+        sys.exit("Open Telegram, send any message to @%s, then run this command again." % me["username"])
+    chat = str(chats[-1]["id"])
+    print("Found your chat:", chats[-1].get("first_name") or chats[-1].get("title") or chat)
+get("sendMessage", {"chat_id": chat, "text": "🛡 Shieldwall\n✅ Alerts connected. You'll get a message here when an attack starts or ends, or a server goes offline."})
+c = json.load(open(p)); c["telegram_bot_token"] = token; c["telegram_chat_id"] = chat
+json.dump(c, open(p, "w"), indent=2)
+print("Telegram alerts on, via @%s" % me["username"])
 PY
 fi
 

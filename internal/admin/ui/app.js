@@ -572,8 +572,10 @@ async function pageSystem() {
       <tr><td class="muted">TLS</td><td>${esc(SYS.tls_mode)}</td></tr>
       <tr><td class="muted">Max connections per IP</td><td>${esc(SYS.max_conns_per_ip)}</td></tr>
       <tr><td class="muted">Trusted upstream proxies</td><td class="mono">${esc((SYS.trusted_proxies || []).join(", ") || "none (visitors connect directly)")}</td></tr>
-      <tr><td class="muted">Attack alerts webhook</td><td>${SYS.alerts_configured ? `<span class="badge b-ok">configured</span>` : `<span class="badge b-warn">not set</span>`}</td></tr>
+      <tr><td class="muted">Attack alerts</td><td>${SYS.alerts_configured ? `<span class="badge b-ok">${SYS.telegram_configured ? "Telegram on" : "webhook on"}</span> <button class="btn sm" id="testalert">Send test alert</button>` : `<span class="badge b-warn">not set</span><div class="small muted" style="margin-top:6px">Re-run the installer with <span class="mono">--telegram-token YOUR_BOT_TOKEN</span> to get alerts in Telegram.</div>`}</td></tr>
     </table><p class="small muted">These come from shieldwall.json on the server. Change them there and restart the service.</p></div>`);
+  const ta = document.getElementById("testalert");
+  if (ta) ta.onclick = async () => { ta.disabled = true; try { await api("POST", "/api/alerts/test"); toast("Test alert sent. Check Telegram"); } catch (e) { toast(e.message, true); } ta.disabled = false; };
 }
 
 /* ---------------- router ---------------- */

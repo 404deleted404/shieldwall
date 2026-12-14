@@ -60,6 +60,10 @@ type Global struct {
 
 	// Optional webhook (Slack/Discord/Telegram relay) for attack alerts.
 	AlertWebhook string `json:"alert_webhook"`
+	// Telegram alerts: create a bot with @BotFather, send it any message,
+	// then put the bot token and your chat ID here.
+	TelegramBotToken string `json:"telegram_bot_token"`
+	TelegramChatID   string `json:"telegram_chat_id"`
 
 	LogFile string `json:"log_file"`
 
