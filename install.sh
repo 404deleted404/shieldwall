@@ -139,6 +139,19 @@ EOF
   chown root:shieldwall "$CFG"; chmod 640 "$CFG"
 fi
 
+say "Checking ports"
+systemctl stop shieldwall 2>/dev/null || true
+BUSY=""
+for p in 80 443 9443 7946; do
+  [[ "$ROLE" == node && ( $p == 9443 || $p == 7946 ) ]] && continue
+  who="$(ss -Hltnp "sport = :$p" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2)"
+  [[ -n "$who" ]] && BUSY+="  port $p is used by: $who\n"
+done
+if [[ -n "$BUSY" ]]; then
+  printf "\n%b" "$BUSY"
+  die "Shieldwall needs these ports. Stop that program first (for example: systemctl disable --now nginx), then run this installer again."
+fi
+
 say "Starting service"
 cp /opt/shieldwall/deploy/shieldwall.service /etc/systemd/system/shieldwall.service
 systemctl daemon-reload
