@@ -143,9 +143,9 @@ say "Checking ports"
 systemctl stop shieldwall 2>/dev/null || true
 BUSY=""
 for p in 80 443 9443 7946; do
-  [[ "$ROLE" == node && ( $p == 9443 || $p == 7946 ) ]] && continue
-  who="$(ss -Hltnp "sport = :$p" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2)"
-  [[ -n "$who" ]] && BUSY+="  port $p is used by: $who\n"
+  if [[ "$ROLE" == node ]] && { [[ $p == 9443 ]] || [[ $p == 7946 ]]; }; then continue; fi
+  who="$(ss -Hltnp "sport = :$p" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2 || true)"
+  if [[ -n "$who" ]]; then BUSY+="  port $p is used by: $who\n"; fi
 done
 if [[ -n "$BUSY" ]]; then
   printf "\n%b" "$BUSY"
