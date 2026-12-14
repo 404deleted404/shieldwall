@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Shieldwall one-line installer for Ubuntu 22.04 / 24.04 (x86_64 or ARM).
+# Shieldwall one-line installer for Ubuntu 22.04 / 24.04 / 26.04 (x86_64 or ARM).
 #
 # Panel server (controller):
-#   curl -fsSL https://raw.githubusercontent.com/OWNER/shieldwall/main/install.sh | sudo bash -s -- --controller
+#   curl -fsSL https://raw.githubusercontent.com/404deleted404/shieldwall/main/install.sh | sudo bash -s -- --controller
 #
 # Edge server (node) — the panel's Servers page shows this line ready to copy:
 #   curl -fsSL .../install.sh | sudo bash -s -- --node --controller-ip 1.2.3.4 \
@@ -12,7 +12,7 @@
 # Safe to re-run: it updates the code and keeps your existing config and data.
 set -euo pipefail
 
-REPO="${SHIELDWALL_REPO:-OWNER/shieldwall}"
+REPO="${SHIELDWALL_REPO:-404deleted404/shieldwall}"
 BRANCH="${SHIELDWALL_BRANCH:-main}"
 GO_VERSION="1.24.7"
 ROLE=""; CTRL_IP=""; FP=""; TOKEN=""; NAME="$(hostname -s)"; SSH_FROM=""; NO_FIREWALL=""
@@ -149,6 +149,12 @@ systemctl is-active -q shieldwall || { journalctl -u shieldwall -n 30 --no-pager
 
 if [[ -z "$NO_FIREWALL" ]]; then
   say "Firewall + kernel hardening"
+  # Shieldwall's nftables rules replace UFW (running both would fight each other).
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+    echo "Turning off UFW (replaced by Shieldwall's firewall, which still allows SSH)"
+    ufw --force disable >/dev/null
+    systemctl disable -q --now ufw 2>/dev/null || true
+  fi
   FW=(--direct --yes)
   [[ -n "$SSH_FROM" ]] && FW+=(--ssh-from "$SSH_FROM")
   [[ "$ROLE" == controller ]] && FW+=(--controller 7946 --panel-port 9443)

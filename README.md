@@ -67,7 +67,7 @@ Promise clients only what your upstream can absorb.
 On a fresh Ubuntu 22.04/24.04 VPS, logged in as root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OWNER/shieldwall/main/install.sh | sudo bash -s -- --controller
+curl -fsSL https://raw.githubusercontent.com/404deleted404/shieldwall/main/install.sh | sudo bash -s -- --controller
 ```
 
 It installs Go, builds Shieldwall, writes the config with random passwords,
