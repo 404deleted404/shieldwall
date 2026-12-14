@@ -185,7 +185,11 @@ func main() {
 // redirectOrServe sends browsers to HTTPS but still answers health checks.
 func redirectOrServe(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/__shield/health" || r.Header.Get("X-Forwarded-Proto") == "https" {
+		// Cloudflare Tunnel (cloudflared) connects locally over plain HTTP after
+		// Cloudflare already handled HTTPS, so local connections are never redirected.
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if r.URL.Path == "/__shield/health" || r.Header.Get("X-Forwarded-Proto") == "https" ||
+			host == "127.0.0.1" || host == "::1" {
 			h.ServeHTTP(w, r)
 			return
 		}
