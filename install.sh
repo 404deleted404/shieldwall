@@ -148,7 +148,7 @@ if [[ -n "$CLOUDFLARE" ]]; then
   python3 - "$CFG" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c["trusted_proxies"] = ["cloudflare"]
+c["trusted_proxies"] = ["cloudflare", "127.0.0.1", "::1"]  # loopback = Cloudflare Tunnel (cloudflared)
 c["client_ip_header"] = "CF-Connecting-IP"
 c["country_header"] = "CF-IPCountry"
 json.dump(c, open(p, "w"), indent=2)
