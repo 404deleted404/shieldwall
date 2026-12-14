@@ -344,11 +344,13 @@ const SITE_TABS = {
 
   async dns(t) {
     if (!SYS) SYS = await api("GET", "/api/system");
-    const host = SYS.edge_hostname || "edge.yourbrand.com";
-    const ips = (SYS.edge_ips && SYS.edge_ips.length) ? SYS.edge_ips : ["<edge IP>"];
+    const host = SYS.edge_hostname;
+    const ips = (SYS.edge_ips && SYS.edge_ips.length) ? SYS.edge_ips : [SYS.public_ip || "<edge IP>"];
+    const auto = d => /\.(sslip\.io|nip\.io)$/.test(d);
     const recs = (t.domains || []).map(d => {
+      if (auto(d)) return `${d.padEnd(28)} (no record needed: this address already points to its IP)`;
       const apex = d.split(".").length === 2;
-      return apex ? ips.map(ip => `${d.padEnd(28)} A      ${ip}`).join("\n") : `${d.padEnd(28)} CNAME  ${host}`;
+      return (apex || !host) ? ips.map(ip => `${d.padEnd(28)} A      ${ip}`).join("\n") : `${d.padEnd(28)} CNAME  ${host}`;
     }).join("\n");
     return { html: `
       <div class="card"><h2>Send the client these DNS records</h2>
